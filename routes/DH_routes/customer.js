@@ -5,83 +5,77 @@ const validator = require("validator");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const auth = require('../../middleware/cus_middleware/auth');
-
-
-
+const helperUtil = require("../../utils/helper.util");
 
 //sign up
 
-router.post("/signup", async (req, res) => {
-    try {
-      const {
-        name,
-        add1,
-        add2,
-        city,
-        area,
-        pscode,
-        country,
-        phone,
-        DOB,
-        email,
-        pwd,
-        imageUrl
-      } = req.body;
-  
+  try {
+    const {
+      name, add1, add2, city, area, pscode, country,
+      phone, DOB, email, pwd, imageUrl
+    } = req.body;
 
-    
-      let customer1 = await customer.findOne({ email });
+    let customer1 = await customer.findOne({ email });
     if (customer1) {
       throw new Error("User already exists");
     }
 
-      customer1 = {
-        name: name,
-        add1: add1,
-        add2: add2,
-        city: city,
-        area: area,
-        pscode: pscode,
-        country: country,
-        phone: phone,
-        DOB: DOB,
-        email: email,
-        pwd: pwd,
-        imageUrl: imageUrl
-      };
-  
-      const newcustomer = new customer(customer1);
-      await newcustomer.save();
-      const token = await newcustomer.generateAuthToken();
-      res
-        .status(201)
-        .send({ status: "customer Created", customer: newcustomer, token: token });
-        console.log(customer1);
-    } catch (error) {
-      console.log(error.message);
-      res.status(500).send({error: error.message});
-    }
-  });
+    const genSalt = await bcrypt.genSalt(Number(process.env.SALT_ROUNDS));
+    const hashPassword = await bcrypt.hash(pwd, genSalt);
 
+    const newcustomer = new customer({
+      name, add1, add2, city, area, pscode, country,
+      phone, DOB, email,
+      pwd: hashPassword,
+      imageUrl
+    });
 
+    await newcustomer.save();
 
+    res.status(201).send({
+      status: "customer Created",
+      customer: newcustomer,
+    });
+  } catch (error) {
+    res.status(500).send({ error: error.message });
+  }
 
 
     //login
 
-    router.post('/login', async (req, res) => {
-      try {
-        const {email, pwd} = req.body
-        const Cus = await customer.findByCredentials(email, pwd)
-        const token = await Cus.generateAuthToken()
-        res.status(200).send({token: token, Cus: Cus})
-  
-      } catch (error) {
-        res.status(500).send({ error: error.message });
-        console.log(error);
-      }
-  
-    })
+  try {
+    const { email, pwd } = req.body;
+
+    const customer1 = await customer.findOne({ email });
+    if (!customer1) {
+      return res.status(400).send({ error: "No such account" });
+    }
+
+    if (customer1.tryCount >= 3) {
+      return res.status(400).send({
+        error: "Account locked. Contact Admin."
+      });
+    }
+
+    const isMatch = await bcrypt.compare(pwd, customer1.pwd);
+    if (!isMatch) {
+      customer1.tryCount += 1;
+      await customer1.save();
+      return res.status(400).send({ error: "Invalid password" });
+    }
+
+    const token = await helperUtil.createToken(customer1);
+
+    customer1.tryCount = 0;
+    await customer1.save();
+
+    res.cookie("computer", token, { maxAge: 3600000 }); // 1 hour
+    customer1.pwd = "";
+    res.status(200).send({ token: token, Cus: customer1 });
+  } catch (error) {
+    res.status(500).send({ error: error.message });
+  }
+
 
     
 
