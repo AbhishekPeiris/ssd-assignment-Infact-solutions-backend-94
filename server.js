@@ -5,9 +5,17 @@ const cors = require("cors");
 const dotenv = require("dotenv");
 const app = express();
 require("dotenv").config();
+const fs = require("fs");
+const https = require("https");
 
+const PORT = process.env.PORT_HTTPS || 8443;
+const SSL_KEY_PATH = process.env.SSL_KEY_PATH || "./localhost+2-key.pem";
+const SSL_CERT_PATH = process.env.SSL_CERT_PATH || "./localhost+2.pem";
 
-const PORT = process.env.PORT || 8070;
+const options = {
+  key: fs.readFileSync(SSL_KEY_PATH),
+  cert: fs.readFileSync(SSL_CERT_PATH),
+};
 
 app.use(bodyParser.json({limit: '50mb'}) );
 app.use(bodyParser.urlencoded({
@@ -16,6 +24,15 @@ app.use(bodyParser.urlencoded({
   parameterLimit:50000
 }));
 app.use(cors());
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      cb(null, true);
+    },
+  })
+);
+
 
 
 const URL = process.env.MONGODB_URL;
@@ -85,6 +102,7 @@ app.use("/feedbacks",feedbackRoutes);
 app.use("/admin", chartroutes);
 app.use("/ads",adRoutes);
 
-app.listen(PORT, () => {
-    console.log(`Server is up and running on port number: ${PORT}`)
-})
+// ===== HTTPS Server =====
+https.createServer(options, app).listen(PORT, () => {
+  console.log(`HTTPS Server running on https://localhost:${PORT}`);
+});
