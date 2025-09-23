@@ -3,9 +3,12 @@ const mongoose = require("mongoose");
 const bodyParser = require("body-parser");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const helmet = require("helmet");
 const app = express();
 require("dotenv").config();
 
+// set recommended HTTP security headers
+app.use(helmet());
 
 const PORT = process.env.PORT || 8070;
 
