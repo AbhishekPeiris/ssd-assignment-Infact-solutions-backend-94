@@ -8,7 +8,7 @@ const auth = require('../../middleware/cus_middleware/auth');
 const helperUtil = require("../../utils/helper.util");
 
 //sign up
-
+router.post("/signup", async (req, res) => {
   try {
     const {
       name, add1, add2, city, area, pscode, country,
@@ -39,10 +39,10 @@ const helperUtil = require("../../utils/helper.util");
   } catch (error) {
     res.status(500).send({ error: error.message });
   }
+});
 
-
-    //login
-
+//login
+router.post("/login", async (req, res) => {
   try {
     const { email, pwd } = req.body;
 
@@ -75,6 +75,8 @@ const helperUtil = require("../../utils/helper.util");
   } catch (error) {
     res.status(500).send({ error: error.message });
   }
+});
+
 
 
     
