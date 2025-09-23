@@ -2,8 +2,6 @@ const express = require("express");
 const mongoose = require("mongoose");
 const bodyParser = require("body-parser");
 const cors = require("cors");
-const dotenv = require("dotenv").config();
-const app = express();
 require("dotenv").config();
 const passport = require("passport");
 const session = require("express-session");
@@ -12,10 +10,14 @@ const mongoSanitize = require("express-mongo-sanitize");
 const xss = require("xss-clean");
 const helmet = require("helmet");
 
-
 require("./utils/auth.config");
+
+// ✅ Use PORT from .env, fallback to 8070
 const PORT = process.env.PORT || 8070;
 
+const app = express();
+
+// Body parser
 app.use(bodyParser.json({ limit: "50mb" }));
 app.use(
   bodyParser.urlencoded({
@@ -25,7 +27,7 @@ app.use(
   })
 );
 
-//Sanitize data
+// Sanitize data
 app.use(
   mongoSanitize({
     replaceWith: "_",
@@ -33,49 +35,46 @@ app.use(
   })
 );
 
-//Prevent XSS attacks
+// Prevent XSS attacks
 app.use(xss());
 
-// Use Helmet!
+// Use Helmet
 app.use(helmet());
 
-const allowedOrigins = ["http://localhost:3000"];
-
+// CORS
 const corsOptions = {
-  origin: "http://localhost:3000", 
-  credentials: true, 
+  origin: "http://localhost:3000",
+  credentials: true,
 };
-
-// Apply CORS middleware before defining routes
 app.use(cors(corsOptions));
 
 // Cookie parser
 app.use(cookieParser());
 
+// Session
 app.use(
   session({
-    secret: process.env.SESSION_SECRET, //authenticate a session( symmetric key )
-    resave: false, //session never modified during the request
-    saveUninitialized: true, //when a session is created new but not modified( make multiple parallel requests without a session)
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: true,
     cookie: {
-      httpOnly: true, //only allow http requests
-      maxAge: 3600000 // one hour
-    }
+      httpOnly: true,
+      maxAge: 3600000, // 1 hour
+    },
   })
 );
 
-// Initialize Passport.js
+// Passport.js
 app.use(passport.initialize());
 app.use(passport.session());
 
+// MongoDB connection
 const URL = process.env.MONGODB_URL;
 process.env.SUPPRESS_NO_CONFIG_WARNING = "y";
 
 mongoose.connect(URL, {
-  //useCreateIndex: true,
   useNewUrlParser: true,
   useUnifiedTopology: true,
-  //useFindAndModify: false
 });
 
 const connection = mongoose.connection;
@@ -83,20 +82,7 @@ connection.once("open", () => {
   console.log("Mongodb connection success!!!");
 });
 
-// app.use(cookieParser());
-// app.use(
-//   session({
-//     secret: process.env.SESSION_SECRET,
-//     resave: true,
-//     saveUninitialized: true,
-//   })
-// );
-
-// Initialize Passport.js
-app.use(passport.initialize());
-app.use(passport.session());
-
-// @import routes
+// Routes
 const customerRouter = require("./routes/DH_routes/customer");
 const adminRouter = require("./routes/NT_routes/admin");
 const discountRouter = require("./routes/NT_routes/discount");
@@ -111,25 +97,26 @@ const wishListRoute = require("./routes/DH_routes/wishlist");
 const feedbackRoutes = require("./routes/AA_routes/feedbacks");
 const chartroutes = require("./routes/AA_routes/admin_dashboard.route");
 const adRoutes = require("./routes/RS_routes/ads");
-
-// report generate routes
-const discountPDFRoutes = require("./routes/PDF_Generator/discount_report");
-app.use(discountPDFRoutes);
-const productPDFRoutes = require("./routes/PDF_Generator/products-report");
-app.use(productPDFRoutes);
-const deliverypdfRoutes = require("./routes/PDF_Generator/deliverys_report");
-app.use(deliverypdfRoutes);
-const requestPDFRoutes = require("./routes/PDF_Generator/request_report");
-app.use(requestPDFRoutes);
-const wishlistPDFRoutes = require("./routes/PDF_Generator/wishlist_report");
-app.use(wishlistPDFRoutes);
-const feedbackPDFRoutes = require("./routes/PDF_Generator/feedback_report");
-app.use(feedbackPDFRoutes);
-const AdsPDFRoutes = require("./routes/PDF_Generator/ads_report");
 const AuthRouter = require("./routes/DH_routes/auth.routes");
+
+// PDF routes
+const discountPDFRoutes = require("./routes/PDF_Generator/discount_report");
+const productPDFRoutes = require("./routes/PDF_Generator/products-report");
+const deliverypdfRoutes = require("./routes/PDF_Generator/deliverys_report");
+const requestPDFRoutes = require("./routes/PDF_Generator/request_report");
+const wishlistPDFRoutes = require("./routes/PDF_Generator/wishlist_report");
+const feedbackPDFRoutes = require("./routes/PDF_Generator/feedback_report");
+const AdsPDFRoutes = require("./routes/PDF_Generator/ads_report");
+
+app.use(discountPDFRoutes);
+app.use(productPDFRoutes);
+app.use(deliverypdfRoutes);
+app.use(requestPDFRoutes);
+app.use(wishlistPDFRoutes);
+app.use(feedbackPDFRoutes);
 app.use(AdsPDFRoutes);
 
-// rotues
+// Register routes
 app.use("/customer", customerRouter);
 app.use("/admin", adminRouter);
 app.use("/discount", discountRouter);
@@ -145,6 +132,8 @@ app.use("/feedbacks", feedbackRoutes);
 app.use("/admin", chartroutes);
 app.use("/ads", adRoutes);
 app.use("/auth", AuthRouter);
+
+// Start server
 app.listen(PORT, () => {
-  console.log(`Server is up and running on port number: ${PORT}`);
+  console.log(`✅ Server is running on port: ${PORT}`);
 });
