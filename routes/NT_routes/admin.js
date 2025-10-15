@@ -1,15 +1,27 @@
 const express = require("express");
 const router = require("express").Router();
-let admin= require("../../models/NT_models/admin");
-const validator= require("validator");
-const jwt = require('jsonwebtoken');
-const auth = require('../../middleware/Admin_middleware/auth')
-const bcrypt = require('bcryptjs')
+let admin = require("../../models/NT_models/admin");
+const validator = require("validator");
+const jwt = require("jsonwebtoken");
+const auth = require("../../middleware/Admin_middleware/auth");
+const bcrypt = require("bcryptjs");
+const axios = require("axios"); 
  
 //create
 router.post('/add', async (req, res) => {
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  res.header("Access-Control-Allow-Credentials", "true");
     try {
-      const {fname, lname, email, username, password, nic, description, profileImage} = req.body
+      const { fname, lname, email, username, password, nic, description, profileImage, captcha } = req.body
+
+      // Verify reCAPTCHA
+    const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+    const captchaVerifyURL = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${captcha}`;
+    const captchaResponse = await axios.post(captchaVerifyURL);
+
+    if (!captchaResponse.data.success) {
+      return res.status(400).send({ error: "reCAPTCHA verification failed" });
+    }
  
       let admin1 = await admin.findOne({email})
       let admin2 = await admin.findOne({username})
@@ -38,17 +50,53 @@ router.post('/add', async (req, res) => {
   })
  
   //login
-router.post('/login', async (req, res) => {
+router.post("/login", async (req, res) => {
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  res.header("Access-Control-Allow-Credentials", "true");
   try {
-    const {username, password} = req.body
-    const admin1 = await admin.findByCredentials(username, password)
-    const token = await admin1.generateAuthToken()
-    res.status(200).send({token: token, admin1: admin1})
+    const { username, password, captcha } = req.body; // include captchae.
+    console.log(captcha);
+
+    // Verify reCAPTCHA
+    const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+    const captchaVerifyURL = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${captcha}`;
+    const captchaResponse = await axios.post(captchaVerifyURL);
+
+    if (!captchaResponse.data.success) {
+      return res.status(400).send({ error: "reCAPTCHA verification failed" });
+    }
+
+    const admin1 = await admin.findOne({ username });
+
+    if (!admin1) {
+      return res.status(400).send({ error: "There is no admin account" });
+    }
+
+    if (admin1.tryCount >= 3) {
+      return res.status(400).send({
+        error: "Account is locked..! Please contact Admin",
+      });
+    }
+
+    const isPasswordCheck = await bcrypt.compare(password, admin1.password);
+
+    if (!isPasswordCheck) {
+      admin1.tryCount = admin1.tryCount + 1;
+      await admin1.save();
+      return res.status(400).send({ error: "Invalid password" });
+    }
+
+    admin1.tryCount = 0;
+    await admin1.save();
+
+    const token = await admin1.generateAuthToken();
+    res.status(200).send({ token: token, admin1: admin1 });
   } catch (error) {
+    console.log("Admin Login Error:", error);
     res.status(500).send({ error: error.message });
-    console.log(error);
   }
-})
+});
+
  
 //logout
 router.post("/logout", auth, async (req, res) => {

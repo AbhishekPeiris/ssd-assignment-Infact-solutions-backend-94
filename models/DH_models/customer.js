@@ -70,6 +70,12 @@ const customerSchema = new mongoose.Schema({
     type: String,
   },
 
+  tryCount: {
+    type: Number,
+    default: 0,
+  },
+  
+
   wishList: [{
     productId: {
       type: mongoose.Schema.Types.ObjectId,

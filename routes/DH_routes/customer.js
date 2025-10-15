@@ -4,7 +4,9 @@ let customer = require("../../models/DH_models/customer");
 const validator = require("validator");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const auth = require('../../middleware/cus_middleware/auth');
+const auth = require("../../middleware/cus_middleware/auth");
+const helperUtil = require("../../utils/helper.util");
+const axios = require("axios");
 
 
 
@@ -12,6 +14,8 @@ const auth = require('../../middleware/cus_middleware/auth');
 //sign up
 
 router.post("/signup", async (req, res) => {
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  res.header("Access-Control-Allow-Credentials", "true");
     try {
       const {
         name,
@@ -25,9 +29,17 @@ router.post("/signup", async (req, res) => {
         DOB,
         email,
         pwd,
-        imageUrl
+        imageUrl,
+        captcha
       } = req.body;
   
+      const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+      const captchaVerifyURL = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${captcha}`;
+
+      const captchaResponse = await axios.post(captchaVerifyURL);
+      if (!captchaResponse.data.success) {
+        return res.status(400).send({ error: "reCAPTCHA verification failed" });
+      }
 
     
       let customer1 = await customer.findOne({ email });
@@ -69,19 +81,54 @@ router.post("/signup", async (req, res) => {
 
     //login
 
-    router.post('/login', async (req, res) => {
-      try {
-        const {email, pwd} = req.body
-        const Cus = await customer.findByCredentials(email, pwd)
-        const token = await Cus.generateAuthToken()
-        res.status(200).send({token: token, Cus: Cus})
-  
-      } catch (error) {
-        res.status(500).send({ error: error.message });
-        console.log(error);
-      }
-  
-    })
+router.post("/login", async (req, res) => {
+  res.header("Access-Control-Allow-Origin", "http://localhost:3000");
+  res.header("Access-Control-Allow-Credentials", "true");
+  try {
+    const { email, pwd, captcha } = req.body;  // added captcha
+
+    // reCAPTCHA verification
+    const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+    const captchaVerifyURL = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${captcha}`;
+    const captchaResponse = await axios.post(captchaVerifyURL);
+
+    if (!captchaResponse.data.success) {
+      return res.status(400).send({ error: "reCAPTCHA verification failed" });
+    }
+
+    const customer1 = await customer.findOne({ email });
+
+    if (!customer1) {
+      return res.status(400).send({ error: "There is no customer account" });
+    }
+
+    if (customer1.tryCount >= 3) {
+      return res.status(400).send({
+        error: "Account is locked..! Please contact Admin",
+      });
+    }
+
+    const isPasswordCheck = await bcrypt.compare(pwd, customer1.pwd);
+
+    if (!isPasswordCheck) {
+      customer1.tryCount = customer1.tryCount + 1;
+      await customer1.save();
+      return res.status(400).send({ error: "Invalid password" });
+    }
+
+    const token = await helperUtil.createToken(customer1);
+
+    customer1.tryCount = 0;
+    await customer1.save();
+
+    res.cookie("computer", token, { maxAge: 3600000 }); // 1 hour
+    customer1.pwd = "";
+    res.status(200).send({ token: token, Cus: customer1 });
+  } catch (error) {
+    res.status(500).send({ error: error.message });
+    console.log(error);
+  }
+});
 
     
 

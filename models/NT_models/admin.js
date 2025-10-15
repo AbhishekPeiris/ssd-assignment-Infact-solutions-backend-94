@@ -47,6 +47,10 @@ const adminSchema = new mongoose.Schema({
         type:String,
         require :true,
     },
+    tryCount: {
+        type: Number,
+        default: 0,
+    },
     tokens: [{
         token: {
           type: String,
